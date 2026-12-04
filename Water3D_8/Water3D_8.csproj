@@ -23,6 +23,25 @@
     <Content Remove="C:\Users\a.zimmer\.nuget\packages\monogame.framework.content.pipeline\3.8.1.303\contentFiles\any\net6.0\SharpDX.D3DCompiler.xml" />
     <Content Remove="C:\Users\a.zimmer\.nuget\packages\monogame.framework.content.pipeline\3.8.1.303\contentFiles\any\net6.0\SharpDX.dll" />
     <Content Remove="C:\Users\a.zimmer\.nuget\packages\monogame.framework.content.pipeline\3.8.1.303\contentFiles\any\net6.0\SharpDX.xml" />
+    <Content Remove="C:\Users\ZIMMER\.nuget\packages\monogame.framework.content.pipeline\3.8.1.303\contentFiles\any\net6.0\libmojoshader_64.dll" />
+    <Content Remove="C:\Users\ZIMMER\.nuget\packages\monogame.framework.content.pipeline\3.8.1.303\contentFiles\any\net6.0\mgfxc" />
+    <Content Remove="C:\Users\ZIMMER\.nuget\packages\monogame.framework.content.pipeline\3.8.1.303\contentFiles\any\net6.0\mgfxc.deps.json" />
+    <Content Remove="C:\Users\ZIMMER\.nuget\packages\monogame.framework.content.pipeline\3.8.1.303\contentFiles\any\net6.0\mgfxc.dll" />
+    <Content Remove="C:\Users\ZIMMER\.nuget\packages\monogame.framework.content.pipeline\3.8.1.303\contentFiles\any\net6.0\mgfxc.pdb" />
+    <Content Remove="C:\Users\ZIMMER\.nuget\packages\monogame.framework.content.pipeline\3.8.1.303\contentFiles\any\net6.0\SharpDX.D3DCompiler.dll" />
+    <Content Remove="C:\Users\ZIMMER\.nuget\packages\monogame.framework.content.pipeline\3.8.1.303\contentFiles\any\net6.0\SharpDX.D3DCompiler.xml" />
+    <Content Remove="C:\Users\ZIMMER\.nuget\packages\monogame.framework.content.pipeline\3.8.1.303\contentFiles\any\net6.0\SharpDX.dll" />
+    <Content Remove="C:\Users\ZIMMER\.nuget\packages\monogame.framework.content.pipeline\3.8.1.303\contentFiles\any\net6.0\SharpDX.xml" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="$(NuGetPackageRoot)monogame.framework.content.pipeline\3.8.1.303\contentFiles\any\net6.0\CppNet.dll" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="$(NuGetPackageRoot)monogame.framework.content.pipeline\3.8.1.303\contentFiles\any\net6.0\libmojoshader_64.dll" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="$(NuGetPackageRoot)monogame.framework.content.pipeline\3.8.1.303\contentFiles\any\net6.0\mgfxc" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="$(NuGetPackageRoot)monogame.framework.content.pipeline\3.8.1.303\contentFiles\any\net6.0\mgfxc.deps.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="$(NuGetPackageRoot)monogame.framework.content.pipeline\3.8.1.303\contentFiles\any\net6.0\mgfxc.dll" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="$(NuGetPackageRoot)monogame.framework.content.pipeline\3.8.1.303\contentFiles\any\net6.0\mgfxc.runtimeconfig.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="$(NuGetPackageRoot)monogame.framework.content.pipeline\3.8.1.303\contentFiles\any\net6.0\SharpDX.D3DCompiler.dll" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="$(NuGetPackageRoot)monogame.framework.content.pipeline\3.8.1.303\contentFiles\any\net6.0\SharpDX.dll" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="MonoGame.Content.Builder.Task" Version="3.8.1.303" />
@@ -151,10 +170,7 @@
     <None Update="EffectXml\XWing.xml">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>
-    <None Update="mgfxc.dll">
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-    </None>
-    <None Update="mgfxc.runtimeconfig.json">
+    <None Update=".json">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>
   </ItemGroup>

@@ -39,20 +39,31 @@ namespace Water3D
 
             this.saveHeight = pos.Y;
             /* load model */
-            model = scene.Game.Content.Load<Model>(modelName);
-            boneTransforms = new Matrix[model.Bones.Count];
-            model.CopyAbsoluteBoneTransformsTo(boneTransforms);
-            setObject(pos.X, pos.Y, pos.Z);
-            bsLocal = new BoundingSphere(pos, 10.0f); // fixme welcher radius?
-            foreach (ModelMesh mesh in model.Meshes)
-            {
-                bsLocal = BoundingSphere.CreateMerged(bsLocal, mesh.BoundingSphere);
-            }
+			model = scene.Game.Content.Load<Model>(modelName);
+			boneTransforms = new Matrix[model.Bones.Count];
+			model.CopyAbsoluteBoneTransformsTo(boneTransforms);
+			setObject(pos.X, pos.Y, pos.Z);
+			if (model.Meshes.Count > 0)
+			{
+				bsLocal = model.Meshes[0].BoundingSphere;
+				for (int i = 1; i < model.Meshes.Count; i++)
+					bsLocal = BoundingSphere.CreateMerged(bsLocal, model.Meshes[i].BoundingSphere);
+				hasCollisionBounds = true;
+			}
+			UpdateCollisionBounds();
 		}
-        
-        public override void Draw(GameTime time)
-        {
-            Matrix wm = worldMatrix;
+
+		internal override void UpdateCollisionBounds()
+		{
+			UpdateWorldMatrix();
+			if (hasCollisionBounds)
+				bs = bsLocal.Transform(worldMatrix);
+		}
+
+		public override void Draw(GameTime time)
+		{
+			UpdateWorldMatrix();
+			Matrix wm = worldMatrix;
             //worldMatrix = Matrix.CreateFromQuaternion(rotationQuat) * Matrix.CreateTranslation(pos);
             foreach (ModelMesh mesh in model.Meshes)
             {
@@ -73,10 +84,8 @@ namespace Water3D
                     effect.Projection = Projection;
                 }*/
                 mesh.Draw();
- 
+
             }
-            //update bounding sphere
-            bs = bsLocal.Transform(getWorldMatrix());
             base.Draw(time);
         }
 

@@ -30,6 +30,8 @@ namespace Water3D
         private Camera camera;
         private LandscapeGeomipmap landscape;
         private List<Object3D> objectsList;
+        private readonly List<CollisionPair> currentCollisions;
+        private readonly IReadOnlyList<CollisionPair> currentCollisionsView;
         private Hashtable reflectionsList;
         private Hashtable refractionsList;
         private Hashtable objectsMirrorList;
@@ -44,6 +46,8 @@ namespace Water3D
             this.camera.setScene(this);
             this.textureManager = textureManager;
             objectsList = new List<Object3D>();
+            currentCollisions = new List<CollisionPair>();
+            currentCollisionsView = currentCollisions.AsReadOnly();
             reflectionsList = new Hashtable();
             refractionsList = new Hashtable();
             objectsMirrorList = new Hashtable();
@@ -120,11 +124,40 @@ namespace Water3D
             }
         }
 
+        public IReadOnlyList<CollisionPair> CurrentCollisions
+        {
+            get { return currentCollisionsView; }
+        }
+
         public override void Update(GameTime gameTime)
         {
             foreach (Object3D o in objectsList)
             {
                 o.Update(gameTime);
+            }
+
+            foreach (Object3D o in objectsList)
+                o.UpdateCollisionBounds();
+
+            currentCollisions.Clear();
+            for (int i = 0; i < objectsList.Count; i++)
+            {
+                Object3D first = objectsList[i];
+                if (!first.HasCollisionBounds)
+                    continue;
+
+                for (int j = i + 1; j < objectsList.Count; j++)
+                {
+                    Object3D second = objectsList[j];
+                    if (!second.HasCollisionBounds ||
+                        (!first.IsRegisteredAsColliderWith(second) && !second.IsRegisteredAsColliderWith(first)))
+                    {
+                        continue;
+                    }
+
+                    if (first.BoundingSphere.Intersects(second.BoundingSphere))
+                        currentCollisions.Add(new CollisionPair(first, second));
+                }
             }
         }
 

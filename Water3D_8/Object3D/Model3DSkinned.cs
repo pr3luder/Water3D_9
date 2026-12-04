@@ -68,14 +68,24 @@ namespace Water3D
                     //skinnedAnimationPlayer.Update(new GameTime(new TimeSpan(), new TimeSpan(2)));
                 }
             }
-            setSkinningEffect();
+			setSkinningEffect();
 
-            bsLocal = new BoundingSphere();
-            foreach (ModelMesh mesh in model.Meshes)
-            {
-                bsLocal = BoundingSphere.CreateMerged(bsLocal, mesh.BoundingSphere);
-            }
-            setObject(pos.X, pos.Y, pos.Z);
+			if (model.Meshes.Count > 0)
+			{
+				bsLocal = model.Meshes[0].BoundingSphere;
+				for (int i = 1; i < model.Meshes.Count; i++)
+					bsLocal = BoundingSphere.CreateMerged(bsLocal, model.Meshes[i].BoundingSphere);
+				hasCollisionBounds = true;
+			}
+			setObject(pos.X, pos.Y, pos.Z);
+			UpdateCollisionBounds();
+		}
+
+		internal override void UpdateCollisionBounds()
+		{
+			UpdateWorldMatrix();
+			if (hasCollisionBounds)
+				bs = bsLocal.Transform(worldMatrix);
 		}
 
         public void setSkinningEffect()
@@ -167,7 +177,7 @@ namespace Water3D
 
         public override void Draw(GameTime time)
         {
-            //worldMatrix = Matrix.CreateFromQuaternion(rotationQuat) * Matrix.CreateTranslation(pos);
+            UpdateWorldMatrix();
             scene.Game.GraphicsDevice.RasterizerState = RasterizerState.CullNone;
             scene.Game.GraphicsDevice.DepthStencilState = DepthStencilState.Default;
             

@@ -73,12 +73,14 @@ namespace Water3D
         protected bool isDebugMode = false;
         protected DebugDraw debugDraw = null;
 
-        protected Object3DSettings settings;
-        private List<Object3D> colliderList;
+		protected Object3DSettings settings;
+		private readonly List<Object3D> colliderList;
+		protected bool hasCollisionBounds;
 
-        public Object3D(Vector3 pos, Matrix rotation, Vector3 scale, Object3DSettings renderSettings, bool flipZAxis=false) : base(RenderEngine.Game)
+		public Object3D(Vector3 pos, Matrix rotation, Vector3 scale, Object3DSettings renderSettings, bool flipZAxis=false) : base(RenderEngine.Game)
 		{
-            if (renderSettings == null)
+			colliderList = new List<Object3D>();
+			if (renderSettings == null)
             {
                 settings = new Object3DSettings();
             }
@@ -143,7 +145,26 @@ namespace Water3D
 
         public void addColliderObject(Object3D obj)
         {
-            colliderList.Add(obj);
+            if (obj == null)
+                throw new ArgumentNullException(nameof(obj));
+
+            if (!ReferenceEquals(obj, this) && !colliderList.Contains(obj))
+                colliderList.Add(obj);
+        }
+
+        internal bool HasCollisionBounds
+        {
+            get { return hasCollisionBounds; }
+        }
+
+        internal bool IsRegisteredAsColliderWith(Object3D other)
+        {
+            return colliderList.Contains(other);
+        }
+
+        internal virtual void UpdateCollisionBounds()
+        {
+            UpdateWorldMatrix();
         }
 
         public void setDebugMode(bool isDebugMode)
@@ -386,17 +407,35 @@ namespace Water3D
                 debugDraw.DrawWireBox(BoundingBox, Color.Red);
                 debugDraw.End();
             }
-        }
+		}
+
+		protected void UpdateWorldMatrix()
+		{
+			if (this.fipZAxis)
+			{
+				worldMatrix.Forward = -viewVector;
+			}
+			else
+			{
+				worldMatrix.Forward = viewVector;
+			}
+
+			worldMatrix.Right = rightVector;
+			worldMatrix.Up = upVector;
+			worldMatrix.Translation = pos;
+			worldMatrix = Matrix.Multiply(rotMatrix, worldMatrix);
+			worldMatrix = Matrix.Multiply(scaleMatrix, worldMatrix);
+		}
 
 		/// <summary>
 		/// Chapter 4.3, Listing 4.3.3
 		/// apply world matrix
 		/// </summary>
-        public override void Draw(GameTime gameTime)
-        {
+		public override void Draw(GameTime gameTime)
+		{
 
-            DrawDebug();
-            if (oldPos != pos)
+			DrawDebug();
+			if (oldPos != pos)
             {
                 moving = true;
             }
@@ -406,25 +445,7 @@ namespace Water3D
             }
             oldPos = pos;
 
-
-            
-            // do translations of whole object
-            if(this.fipZAxis)
-            {
-                worldMatrix.Forward = -viewVector;
-            } else
-            {
-                worldMatrix.Forward = viewVector;
-            }
-            
-            worldMatrix.Right = rightVector;
-            worldMatrix.Up = upVector;
-            worldMatrix.Translation = pos;
-
-            worldMatrix = Matrix.Multiply(rotMatrix, worldMatrix);
-            worldMatrix = Matrix.Multiply(scaleMatrix, worldMatrix);
-            
-
+            UpdateWorldMatrix();
             base.Draw(gameTime);
 
 
@@ -926,6 +947,7 @@ namespace Water3D
             set
             {
                 bs = value;
+                hasCollisionBounds = true;
             }
         }
 
