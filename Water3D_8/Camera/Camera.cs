@@ -76,6 +76,16 @@ namespace Water3D
             return this.objective;
         }
 
+        internal void CorrectObjectivePosition(Vector3 correction)
+        {
+            if (mode == "follow" || mode == "followFree" || mode == "go")
+            {
+                vEye += correction;
+                vDest += correction;
+                updateObject();
+            }
+        }
+
         public void reset()
         {
 
@@ -83,7 +93,7 @@ namespace Water3D
             this.viewportHeight = RenderEngine.Game.GraphicsDevice.Viewport.Height;
 
             viewMatrix = Matrix.CreateLookAt(vEye, vDest, vUp);
-            projMatrix = Matrix.CreatePerspectiveFieldOfView(MathHelper.PiOver4, this.viewportWidth / this.viewportHeight, 0.1f, 16384.0f);
+            projMatrix = Matrix.CreatePerspectiveFieldOfView(MathHelper.PiOver4, (float)this.viewportWidth / this.viewportHeight, 0.1f, 16384.0f);
             buildViewFrustum();
         }
 

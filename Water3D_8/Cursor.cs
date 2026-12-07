@@ -208,10 +208,15 @@ namespace Water3D
         // of the math behind this function.
         public Ray CalculateCursorRay(Matrix projectionMatrix, Matrix viewMatrix)
         {
+            return CalculateCursorRay(projectionMatrix, viewMatrix, Position);
+        }
+
+        public Ray CalculateCursorRay(Matrix projectionMatrix, Matrix viewMatrix, Vector2 screenPosition)
+        {
             // create 2 positions in screenspace using the cursor position. 0 is as
             // close as possible to the camera, 1 is as far away as possible.
-            Vector3 nearSource = new Vector3(Position, 0f);
-            Vector3 farSource = new Vector3(Position, 1f);
+            Vector3 nearSource = new Vector3(screenPosition, 0f);
+            Vector3 farSource = new Vector3(screenPosition, 1.0f);
 
             // use Viewport.Unproject to tell what those two screen space positions
             // would be in world space. we'll need the projection matrix and view
@@ -238,11 +243,16 @@ namespace Water3D
         // of the math behind this function.
         public Ray CalculateShootingRay(Object3D model, Matrix projectionMatrix, Matrix viewMatrix)
         {
+            return CalculateShootingRay(model, projectionMatrix, viewMatrix, Position);
+        }
+
+        public Ray CalculateShootingRay(Object3D model, Matrix projectionMatrix, Matrix viewMatrix, Vector2 screenPosition)
+        {
             // create 2 positions in screenspace using the cursor position. 0 is as
             // close as possible to the camera, 1 is as far away as possible.
             Vector3 nearSource = model.getPosition();
             nearSource.Y += 2.0f;
-            Vector3 farSource = new Vector3(Position, 1f);
+            Vector3 farSource = new Vector3(screenPosition, 1.0f);
 
             // use Viewport.Unproject to tell what those two screen space positions
             // would be in world space. we'll need the projection matrix and view

@@ -80,6 +80,7 @@ namespace Water3D
             // TODO: Add your drawing code here        
             re.Render(gameTime);
             base.Draw(gameTime);
+            re.DrawModelNames();
         }
 
         public GraphicsDeviceManager Graphics { get; }

@@ -44,6 +44,7 @@ namespace Water3D
 		{
             this.scene = scene;
             this.modelName = modelName;
+            DisplayName = System.IO.Path.GetFileName(modelName);
 
             this.animate = false;
             this.jumping = false;
@@ -168,11 +169,16 @@ namespace Water3D
             this.startAnimation();
         }
 
-        public override void Update(GameTime gameTime)
+        internal override void CompleteCollisionUpdate(GameTime gameTime)
         {
-            //if (moving)
-            //updateAnimation(gameTime); // FIXME hier gibt es Animationsprobleme - aendern
-            base.Update(gameTime);
+            base.CompleteCollisionUpdate(gameTime);
+
+            if (moving)
+                startAnimation();
+            else
+                stopAnimation();
+
+            updateAnimation(gameTime);
         }
 
         public override void Draw(GameTime time)
@@ -204,20 +210,7 @@ namespace Water3D
                     }
                 }
                 mesh.Draw();
-                Matrix world = Matrix.Identity;
-                world = boneTransforms[mesh.ParentBone.Index] * World;
-                bs = bsLocal.Transform(world);
             }
-            /* not tested */
-            if (!moving)
-            {
-                stopAnimation();
-            }
-            else
-            {
-                startAnimation();
-            }          
-            updateAnimation(time); // FIXME hier gibt es Animationsprobleme - aendern
             base.Draw(time);
 
         }
@@ -276,10 +269,6 @@ namespace Water3D
                 {
                     return true;
                 }
-            }
-            else if (this.bs.Intersects(obj.BoundingSphere))
-            {
-                return true;
             }
             return base.collides(obj);
         }

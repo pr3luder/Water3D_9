@@ -128,7 +128,7 @@ namespace CustomModelAnimation
             // Store the clip and reset playing data            
             currentClipValue = clip;
             currentKeyframe = 0;
-            CurrentTimeValue = TimeSpan.Zero;
+            currentTimeValue = TimeSpan.Zero;
             elapsedPlaybackTime = TimeSpan.Zero;
             paused = false;
 
@@ -136,8 +136,10 @@ namespace CustomModelAnimation
             this.playbackRate = playbackRate;
             this.duration = duration;
 
-            // Call the virtual to allow initialization of the clip
+            // Initialize the pose before applying the first keyframes.
             InitClip();
+            CurrentTimeValue = TimeSpan.Zero;
+            OnUpdate();
         }
 
         /// <summary>

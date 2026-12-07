@@ -75,11 +75,13 @@ namespace Water3D
 
 		protected Object3DSettings settings;
 		private readonly List<Object3D> colliderList;
+		private readonly List<Object3D> blockingColliderList;
 		protected bool hasCollisionBounds;
 
 		public Object3D(Vector3 pos, Matrix rotation, Vector3 scale, Object3DSettings renderSettings, bool flipZAxis=false) : base(RenderEngine.Game)
 		{
 			colliderList = new List<Object3D>();
+			blockingColliderList = new List<Object3D>();
 			if (renderSettings == null)
             {
                 settings = new Object3DSettings();
@@ -152,7 +154,34 @@ namespace Water3D
                 colliderList.Add(obj);
         }
 
-        internal bool HasCollisionBounds
+        /// <summary>Registers an object as a blocking obstacle for this object.</summary>
+        public void AddBlockingCollider(Object3D obj)
+        {
+            if (obj == null)
+                throw new ArgumentNullException(nameof(obj));
+            if (ReferenceEquals(obj, this))
+                throw new ArgumentException("An object cannot block itself.", nameof(obj));
+            if (obj is LandscapeGeomipmap || obj is Level3D)
+                throw new ArgumentException("Terrain and BSP levels use separate collision handling.", nameof(obj));
+            addColliderObject(obj);
+            if (!blockingColliderList.Contains(obj))
+                blockingColliderList.Add(obj);
+        }
+
+        /// <summary>Stops treating an object as blocking; collision notifications remain registered.</summary>
+        public bool RemoveBlockingCollider(Object3D obj)
+        {
+            if (obj == null)
+                throw new ArgumentNullException(nameof(obj));
+            return blockingColliderList.Remove(obj);
+        }
+
+        internal bool IsBlockingCollider(Object3D other)
+        {
+            return blockingColliderList.Contains(other);
+        }
+
+        internal virtual bool HasCollisionBounds
         {
             get { return hasCollisionBounds; }
         }
@@ -162,19 +191,151 @@ namespace Water3D
             return colliderList.Contains(other);
         }
 
+        internal virtual bool CanCollideWith(Object3D other)
+        {
+            return true;
+        }
+
+        internal Vector3 PreviousPosition
+        {
+            get { return oldPos; }
+        }
+
+        internal void CapturePreviousPosition()
+        {
+            oldPos = pos;
+        }
+
+        internal virtual int GetCollisionSphereCount(bool useMeshSpheres)
+        {
+            return HasCollisionBounds ? 1 : 0;
+        }
+
+        internal virtual BoundingSphere GetCollisionSphere(int index, bool useMeshSpheres)
+        {
+            if (index != 0 || !HasCollisionBounds)
+                throw new ArgumentOutOfRangeException(nameof(index));
+            return bs;
+        }
+
+        internal bool IntersectsCollisionBounds(Object3D other, bool useMeshSpheres = false, bool startOnly = false)
+        {
+            int count = GetCollisionSphereCount(useMeshSpheres);
+            int otherCount = other.GetCollisionSphereCount(useMeshSpheres);
+            for (int i = 0; i < count; i++)
+            {
+                BoundingSphere sphere = GetCollisionSphere(i, useMeshSpheres);
+                Vector3 start = sphere.Center + oldPos - pos;
+                for (int j = 0; j < otherCount; j++)
+                {
+                    BoundingSphere otherSphere = other.GetCollisionSphere(j, useMeshSpheres);
+                    Vector3 otherStart = otherSphere.Center + other.oldPos - other.pos;
+                    Vector3 relativeStart = start - otherStart;
+                    Vector3 relativeMovement = (sphere.Center - otherSphere.Center) - relativeStart;
+                    float radius = sphere.Radius + otherSphere.Radius;
+                    float movementSquared = relativeMovement.LengthSquared();
+                    float time = !startOnly && movementSquared > 0.0f
+                        ? MathHelper.Clamp(-Vector3.Dot(relativeStart, relativeMovement) / movementSquared, 0.0f, 1.0f)
+                        : 0.0f;
+
+                    if ((relativeStart + relativeMovement * time).LengthSquared() <= radius * radius)
+                        return true;
+                }
+            }
+            return false;
+        }
+
+        internal bool TryGetBlockingCollisionTime(Object3D other, out float firstTime)
+        {
+            firstTime = 1.0f;
+            bool hit = false;
+            int count = GetCollisionSphereCount(false);
+            int otherCount = other.GetCollisionSphereCount(false);
+            for (int i = 0; i < count; i++)
+            {
+                BoundingSphere sphere = GetCollisionSphere(i, false);
+                Vector3 start = sphere.Center + oldPos - pos;
+                for (int j = 0; j < otherCount; j++)
+                {
+                    BoundingSphere obstacle = other.GetCollisionSphere(j, false);
+                    Vector3 obstacleStart = obstacle.Center + other.oldPos - other.pos;
+                    Vector3 relativeStart = start - obstacleStart;
+                    Vector3 relativeMotion = (sphere.Center - obstacle.Center) - relativeStart;
+                    double radius = sphere.Radius + obstacle.Radius;
+                    double c = Vector3.Dot(relativeStart, relativeStart) - radius * radius;
+                    double dot = Vector3.Dot(relativeStart, relativeMotion);
+                    double a = relativeMotion.LengthSquared();
+                    if (a <= 0.0 || dot >= 0.0)
+                        continue;
+
+                    double time;
+                    if (c <= 0.0)
+                    {
+                        time = 0.0;
+                    }
+                    else
+                    {
+                        double discriminant = dot * dot - a * c;
+                        if (discriminant < 0.0)
+                            continue;
+                        time = c / (-dot + Math.Sqrt(discriminant));
+                        if (time > 1.0)
+                            continue;
+                    }
+                    if (!hit || time < firstTime)
+                    {
+                        firstTime = (float)time;
+                        hit = true;
+                    }
+                }
+            }
+            return hit;
+        }
+
+        /// <summary>
+        /// Tests the last update's translation using individual spheres for rigid model meshes.
+        /// Skinned models and other objects use their regular sphere. Rotation and scale are
+        /// taken at the end of the update, not swept. Registration filters are not applied.
+        /// Terrain and BSP levels are not supported by this query.
+        /// </summary>
+        public bool CollidesUsingMeshSpheres(Object3D other)
+        {
+            if (other == null)
+                throw new ArgumentNullException(nameof(other));
+            if (other is LandscapeGeomipmap || other is Level3D || this is LandscapeGeomipmap || this is Level3D)
+                throw new NotSupportedException("Mesh-sphere queries support objects with spherical collision bounds only.");
+
+            UpdateCollisionBounds();
+            other.UpdateCollisionBounds();
+            return IntersectsCollisionBounds(other, true);
+        }
+
         internal virtual void UpdateCollisionBounds()
         {
             UpdateWorldMatrix();
         }
 
-        public void setDebugMode(bool isDebugMode)
+        public bool DrawDebugSphere { get; set; }
+        /// <summary>Shows simple debug sphere.</summary>
+        public bool DrawTransparentDebugSpheres { get; set; }
+
+        /// <summary>Tests translucent debug spheres against scene depth; debug outlines remain overlays.</summary>
+        public bool DebugSphereDepthTest { get; set; }
+
+        public void setDebugMode(bool isDebugMode, bool drawDebugSphere=true, bool drawTransparentDebugSpheres=false, bool debugSphereDepthTest=false)
         {
             this.isDebugMode = isDebugMode;
-            if (isDebugMode == true)
+            this.DrawDebugSphere = drawDebugSphere;
+            this.DrawTransparentDebugSpheres = drawTransparentDebugSpheres;
+            this.DebugSphereDepthTest = debugSphereDepthTest;
+            if (isDebugMode)
             {
-                debugDraw = new DebugDraw(GraphicsDevice);
-            } else
+                if (debugDraw == null)
+                    debugDraw = new DebugDraw(GraphicsDevice, drawDebugSphere, drawTransparentDebugSpheres, debugSphereDepthTest);
+            }
+            else if (debugDraw != null)
             {
+                debugDraw.Dispose();
                 debugDraw = null;
             }
         }
@@ -395,15 +556,29 @@ namespace Water3D
         public override void Update(GameTime gameTime)
         {
             checkCollisions();
+            moving = oldPos != pos;
             base.Update(gameTime);
         }
-        
+
+        internal virtual void CompleteCollisionUpdate(GameTime gameTime)
+        {
+            moving = oldPos != pos;
+        }
+
         public virtual void DrawDebug()
         {
             if (debugDraw != null)
             {
                 debugDraw.Begin(scene.Camera.MView, scene.Camera.MProjection);
-                debugDraw.DrawWireSphere(BoundingSphere, Color.Red);
+                int sphereCount = GetCollisionSphereCount(false);
+                for (int i = 0; i < sphereCount; i++)
+                {
+                    BoundingSphere sphere = GetCollisionSphere(i, false);
+                    if (DrawTransparentDebugSpheres)
+                        debugDraw.DrawTransparentSphere(sphere, Color.Red, 0.15f, DebugSphereDepthTest);
+                    if(DrawDebugSphere)
+                        debugDraw.DrawWireSphere(sphere, Color.Red);
+                }
                 debugDraw.DrawWireBox(BoundingBox, Color.Red);
                 debugDraw.End();
             }
@@ -434,19 +609,8 @@ namespace Water3D
 		public override void Draw(GameTime gameTime)
 		{
 
-			DrawDebug();
-			if (oldPos != pos)
-            {
-                moving = true;
-            }
-            else
-            {
-                moving = false;
-            }
-            oldPos = pos;
-
-            UpdateWorldMatrix();
-            base.Draw(gameTime);
+			UpdateWorldMatrix();
+			base.Draw(gameTime);
 
 
         }
@@ -938,6 +1102,9 @@ namespace Water3D
             }
         }
 
+        /// <summary>Name displayed when the cursor points at this object; null or empty disables its label.</summary>
+        public string DisplayName { get; set; }
+
         public BoundingSphere BoundingSphere
         {
             get
@@ -992,63 +1159,53 @@ namespace Water3D
             return false;
         }
 
+        /// <summary>
+        /// Controls automatic terrain height correction in go and fly modes.
+        /// Explicit collision queries and projectile terrain checks are unaffected.
+        /// </summary>
+        public bool TerrainHeightCorrectionEnabled { get; set; } = true;
+
         public void checkCollisions()
         {
-            //for each obj in colliderList
-            if (mode == "go")
+            if (!TerrainHeightCorrectionEnabled || scene == null || scene.Landscape == null)
+                return;
+
+            if ((mode == "go" || mode == "fly") &&
+                scene.Landscape.TryGetHeight(getPosition(), out float terrainHeight))
             {
-                // gravitation
-                if (scene.Landscape != null)
-                {
-                    float height = scene.Landscape.getHeight(this.getPosition()) + scene.Landscape.getPosition().Y;
-                    this.PositionY = height;
-                }
-                /*
-                if(camera.getObjective().collides(level))
-                {
-                //TODO: collider for Quake level schreiben 
-                camera.getObjective().PositionY = landscape.getHeight(camera.getObjective().getPosition()) + landscape.getPosition().Y + 0.2f;
-                }
-                */
-            }
-            if (mode == "fly")
-            {
-                if(this.collides(scene.Landscape))
-                {
-                    float height = scene.Landscape.getHeight(this.getPosition()) + scene.Landscape.getPosition().Y;
-                    this.PositionY = height;
-                }
+                float groundHeight = terrainHeight + scene.Landscape.getPosition().Y;
+                float sphereOffset = hasCollisionBounds ? bs.Center.Y - pos.Y : 0.0f;
+                float groundedPosition = groundHeight + (hasCollisionBounds ? bs.Radius : 0.0f) - sphereOffset;
+
+                if (mode == "go" || pos.Y < groundedPosition)
+                    PositionY = groundedPosition;
             }
         }
 
         public virtual bool collides(Object3D obj)
         {
-            if (oldPos != pos)
+            if (obj == null)
+                throw new ArgumentNullException(nameof(obj));
+
+            Vector3 sphereOffset = hasCollisionBounds ? bs.Center - pos : Vector3.Zero;
+            Vector3 sphereStart = oldPos + sphereOffset;
+            Vector3 sphereEnd = pos + sphereOffset;
+
+            if (obj is LandscapeGeomipmap terrain)
+                return terrain.TryTraceSphere(sphereStart, sphereEnd, hasCollisionBounds ? bs.Radius : 0.0f, out _);
+
+            if (obj is Level3D level)
             {
-                if (BoundingSphere.Intersects(obj.BoundingSphere))
-                {
-                    return true;
-                }
+                if (!level.IsLoaded)
+                    return false;
 
-                if (obj.GetType() == typeof(Level3D))
-                {
-                    Q3BSPCollisionData collision = ((Level3D)obj).Level.TraceSphere(oldPos, pos, BoundingSphere.Radius);
-                    if (collision.inSolid)
-                    {
-                        return true;
-                    }
-
-                }
-                if (obj.GetType() == typeof(LandscapeGeomipmap))
-                {
-                    if (this.PositionY < scene.Landscape.getHeight(this.getPosition()) + scene.Landscape.getPosition().Y)
-                    {
-                        return true;
-                    }
-                }
+                Q3BSPCollisionData collision = level.Level.TraceSphere(sphereStart, sphereEnd, hasCollisionBounds ? bs.Radius : 0.0f);
+                return !collision.startOutside || collision.inSolid || collision.ratio < 1.0f;
             }
 
-            return false;
+            UpdateCollisionBounds();
+            obj.UpdateCollisionBounds();
+            return IntersectsCollisionBounds(obj);
         }
 
         public String Mode

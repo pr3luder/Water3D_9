@@ -29,6 +29,7 @@ namespace Water3D
         protected override void InitializeSettings(ParticleSettings settings)
         {
             settings.MaxParticles = 100;
+            settings.EmitterVelocitySensitivity = 0.1f;
 
             settings.MinHorizontalVelocity = 0;
             settings.MaxHorizontalVelocity = 50;

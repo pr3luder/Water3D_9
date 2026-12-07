@@ -29,7 +29,12 @@ namespace Water3D
         // Indices for drawing the edges of a cube, given the vertex ordering
         // used by Bounding(Frustum|Box|OrientedBox).GetCorners()
         static ushort[] cubeIndices = new ushort[] { 0, 1, 1, 2, 2, 3, 3, 0, 4, 5, 5, 6, 6, 7, 7, 4, 0, 4, 1, 5, 2, 6, 3, 7 };
-        
+
+        private const int SphereLatitudeSegments = 16;
+        private const int SphereLongitudeSegments = 32;
+        private static readonly VertexPositionColor[] sphereVertices = CreateSphereVertices();
+        private static readonly short[] sphereIndices = CreateSphereIndices();
+
         #endregion
 
         #region Fields
@@ -47,7 +52,7 @@ namespace Water3D
 
         #region Initialization
 
-        public DebugDraw(GraphicsDevice device)
+        public DebugDraw(GraphicsDevice device, bool drawDebugSphere=true, bool drawTransparentDebugSpheres=false, bool debugSphereDepthTest=false)
         {
             vertexBuffer = new DynamicVertexBuffer(device, typeof(VertexPositionColor), MAX_VERTS, BufferUsage.WriteOnly);
             indexBuffer = new DynamicIndexBuffer(device, typeof(ushort), MAX_INDICES, BufferUsage.WriteOnly);
@@ -91,6 +96,9 @@ namespace Water3D
 
                 if (basicEffect != null)
                     basicEffect.Dispose();
+
+                if (samplerState != null)
+                    samplerState.Dispose();
             }
         }
 
@@ -140,18 +148,26 @@ namespace Water3D
                 indexBuffer.SetData(Indices, 0, IndexCount, SetDataOptions.Discard);
 
                 GraphicsDevice device = basicEffect.GraphicsDevice;
+                SamplerState previousSampler = device.SamplerStates[0];
+                DepthStencilState previousDepth = device.DepthStencilState;
+                BlendState previousBlend = device.BlendState;
                 device.SamplerStates[0] = samplerState;
+                device.DepthStencilState = DepthStencilState.None;
+                device.BlendState = BlendState.Opaque;
                 device.SetVertexBuffer(vertexBuffer);
                 device.Indices = indexBuffer;
 
                 foreach (EffectPass pass in basicEffect.CurrentTechnique.Passes)
                 {
                     pass.Apply();
-                    device.DrawIndexedPrimitives(PrimitiveType.LineList, 0, 0, VertexCount);
+                    device.DrawIndexedPrimitives(PrimitiveType.LineList, 0, 0, IndexCount / 2);
                 }
 
                 device.SetVertexBuffer(null);
                 device.Indices = null;
+                device.SamplerStates[0] = previousSampler;
+                device.DepthStencilState = previousDepth;
+                device.BlendState = previousBlend;
             }
             IndexCount = 0;
             VertexCount = 0;
@@ -274,6 +290,87 @@ namespace Water3D
                     cosAcc = newCos;
                     sinAcc = newSin;
                 }
+            }
+        }
+
+        private static VertexPositionColor[] CreateSphereVertices()
+        {
+            var vertices = new VertexPositionColor[(SphereLatitudeSegments + 1) * (SphereLongitudeSegments + 1)];
+            for (int latitude = 0; latitude <= SphereLatitudeSegments; latitude++)
+            {
+                float angle = MathHelper.Pi * latitude / SphereLatitudeSegments;
+                float y = (float)Math.Cos(angle);
+                float ringRadius = (float)Math.Sin(angle);
+                for (int longitude = 0; longitude <= SphereLongitudeSegments; longitude++)
+                {
+                    float around = MathHelper.TwoPi * longitude / SphereLongitudeSegments;
+                    Vector3 position = new Vector3(ringRadius * (float)Math.Cos(around), y, ringRadius * (float)Math.Sin(around));
+                    vertices[latitude * (SphereLongitudeSegments + 1) + longitude] = new VertexPositionColor(position, Color.White);
+                }
+            }
+            return vertices;
+        }
+
+        private static short[] CreateSphereIndices()
+        {
+            var indices = new short[SphereLatitudeSegments * SphereLongitudeSegments * 6];
+            int index = 0;
+            for (int latitude = 0; latitude < SphereLatitudeSegments; latitude++)
+            {
+                for (int longitude = 0; longitude < SphereLongitudeSegments; longitude++)
+                {
+                    short top = (short)(latitude * (SphereLongitudeSegments + 1) + longitude);
+                    short bottom = (short)(top + SphereLongitudeSegments + 1);
+                    indices[index++] = top;
+                    indices[index++] = bottom;
+                    indices[index++] = (short)(top + 1);
+                    indices[index++] = (short)(top + 1);
+                    indices[index++] = bottom;
+                    indices[index++] = (short)(bottom + 1);
+                }
+            }
+            return indices;
+        }
+
+        /// <summary>Draws a translucent sphere with optional depth testing, without writing depth.</summary>
+        public void DrawTransparentSphere(BoundingSphere sphere, Color color, float opacity, bool depthTest = false)
+        {
+            if (opacity < 0.0f || opacity > 1.0f || float.IsNaN(opacity))
+                throw new ArgumentOutOfRangeException(nameof(opacity));
+
+            GraphicsDevice device = basicEffect.GraphicsDevice;
+            DepthStencilState previousDepth = device.DepthStencilState;
+            BlendState previousBlend = device.BlendState;
+            RasterizerState previousRasterizer = device.RasterizerState;
+            IndexBuffer previousIndices = device.Indices;
+            try
+            {
+                device.DepthStencilState = depthTest ? DepthStencilState.DepthRead : DepthStencilState.None;
+                device.BlendState = BlendState.AlphaBlend;
+                device.RasterizerState = RasterizerState.CullNone;
+                basicEffect.World = Matrix.CreateScale(sphere.Radius) * Matrix.CreateTranslation(sphere.Center);
+                basicEffect.VertexColorEnabled = false;
+                basicEffect.DiffuseColor = color.ToVector3();
+                basicEffect.Alpha = opacity;
+
+                foreach (EffectPass pass in basicEffect.CurrentTechnique.Passes)
+                {
+                    pass.Apply();
+                    device.DrawUserIndexedPrimitives(PrimitiveType.TriangleList, sphereVertices, 0, sphereVertices.Length,
+                        sphereIndices, 0, sphereIndices.Length / 3);
+                }
+            }
+            finally
+            {
+                basicEffect.World = Matrix.Identity;
+                basicEffect.VertexColorEnabled = true;
+                basicEffect.DiffuseColor = Vector3.One;
+                basicEffect.Alpha = 1.0f;
+                device.SetVertexBuffer(null);
+                device.Indices = previousIndices;
+                device.RasterizerState = previousRasterizer;
+                device.BlendState = previousBlend;
+                device.DepthStencilState = previousDepth;
             }
         }
 

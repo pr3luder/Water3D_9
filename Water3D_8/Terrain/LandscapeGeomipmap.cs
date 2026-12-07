@@ -216,6 +216,95 @@ namespace Water3D
         // point. Be careful - this function will throw an IndexOutOfRangeException if
         // position isn't on the heightmap!
         // This function is explained in more detail in the accompanying doc.
+        public bool TryGetHeight(Vector3 position, out float height)
+        {
+            height = 0.0f;
+            if (mapSize < 2 || heightmap == null || scale.X <= 0.0f || scale.Z <= 0.0f)
+                return false;
+
+            float localX = position.X - pos.X;
+            float localZ = Math.Abs(position.Z - pos.Z);
+            float maxX = (mapSize - 1) * scale.X;
+            float maxZ = (mapSize - 1) * scale.Z;
+            if (localX < 0.0f || localX > maxX || localZ > maxZ)
+                return false;
+
+            float gridX = localX / scale.X;
+            float gridZ = localZ / scale.Z;
+            int left = Math.Min((int)gridX, mapSize - 2);
+            int top = Math.Min((int)gridZ, mapSize - 2);
+            float xNormalized = gridX - left;
+            float zNormalized = gridZ - top;
+            float topHeight = MathHelper.Lerp(heightmap[left + top * mapSize], heightmap[(left + 1) + top * mapSize], xNormalized);
+            float bottomHeight = MathHelper.Lerp(heightmap[left + (top + 1) * mapSize], heightmap[(left + 1) + (top + 1) * mapSize], xNormalized);
+            height = MathHelper.Lerp(topHeight, bottomHeight, zNormalized);
+            return true;
+        }
+
+        public bool TryTraceSphere(Vector3 start, Vector3 end, float radius, out Vector3 collisionPosition)
+        {
+            return TryTraceSphere(start, end, radius, out collisionPosition, out _);
+        }
+
+        public bool TryTraceSphere(Vector3 start, Vector3 end, float radius, out Vector3 collisionPosition, out float collisionTime)
+        {
+            collisionPosition = end;
+            collisionTime = 1.0f;
+            if (scale.X <= 0.0f || scale.Z <= 0.0f)
+                return false;
+
+            float horizontalSteps = Math.Max(
+                Math.Abs(end.X - start.X) / scale.X,
+                Math.Abs(end.Z - start.Z) / scale.Z);
+            int steps = Math.Max(1, (int)Math.Ceiling(horizontalSteps * 2.0f));
+            bool previousPointAboveTerrain = false;
+            float previousTime = 0.0f;
+
+            for (int i = 0; i <= steps; i++)
+            {
+                float time = (float)i / steps;
+                Vector3 point = Vector3.Lerp(start, end, time);
+                if (!TryGetHeight(point, out float terrainHeight))
+                {
+                    previousPointAboveTerrain = false;
+                    continue;
+                }
+
+                float clearance = point.Y - radius - (terrainHeight + pos.Y);
+                if (clearance <= 0.0f)
+                {
+                    float hitTime = time;
+                    if (previousPointAboveTerrain)
+                    {
+                        float low = previousTime;
+                        float high = time;
+                        for (int iteration = 0; iteration < 8; iteration++)
+                        {
+                            float middle = (low + high) * 0.5f;
+                            Vector3 middlePoint = Vector3.Lerp(start, end, middle);
+                            if (TryGetHeight(middlePoint, out float middleHeight) &&
+                                middlePoint.Y - radius > middleHeight + pos.Y)
+                                low = middle;
+                            else
+                                high = middle;
+                        }
+                        hitTime = high;
+                    }
+
+                    collisionTime = hitTime;
+                    collisionPosition = Vector3.Lerp(start, end, hitTime);
+                    if (TryGetHeight(collisionPosition, out terrainHeight))
+                        collisionPosition.Y = terrainHeight + pos.Y + radius;
+                    return true;
+                }
+
+                previousPointAboveTerrain = true;
+                previousTime = time;
+            }
+
+            return false;
+        }
+
         public float getHeight(Vector3 position)
         {
             Vector3 positionOnHeightmap = new Vector3();

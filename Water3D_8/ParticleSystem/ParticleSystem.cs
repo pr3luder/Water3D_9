@@ -126,11 +126,11 @@ namespace Water3D
         #region Initialization
 
         /// <summary>
-        /// Constructor.
+        /// Creates a particle system managed by Game.Components, not by the scene object list.
         /// </summary>
-        public ParticleSystem(SceneContainer scene, Vector3 pos, Vector3 scale) : base(scene, pos, Matrix.Identity, scale)
+        public ParticleSystem(SceneContainer scene, Vector3 pos, Vector3 scale) : base(pos, Matrix.Identity, scale, null)
         {
-            this.scene = scene;
+            this.scene = scene ?? throw new ArgumentNullException(nameof(scene));
         }
 
 

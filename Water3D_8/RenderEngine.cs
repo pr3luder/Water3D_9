@@ -50,6 +50,7 @@ namespace Water3D
         private Skybox skybox;
         private Camera camera;
         private Cursor cursor;
+        private ContextMenu contextMenu;
         private SpriteBatch spriteBatch;
         private SpriteFont spriteFont;
         private static ConsoleWindow consoleWindow;
@@ -140,6 +141,8 @@ namespace Water3D
             // models' names.
             spriteBatch = new SpriteBatch(game.GraphicsDevice);
             spriteFont = game.Content.Load<SpriteFont>("Fonts/SpriteFont1");
+            contextMenu = new ContextMenu(game, spriteFont);
+            contextMenu.AddAction("Schuss", shootProjectile, () => !projectile.Flying);
 
             mouseSaveX = 0;
             mouseSaveY = 0;
@@ -232,11 +235,27 @@ namespace Water3D
 
             //model = new Model3D(scene, new Vector3(1220.0f, 50.0f, -1300.0f), Matrix.Identity, new Vector3(0.05f, 0.05f, 0.05f), "Models/xwing/xwing");
             //model = new Model3D(scene, new Vector3(50.0f, 10.0f, -150.0f), Matrix.Identity, new Vector3(0.05f, 0.05f, 0.05f), "Models/xwing/xwing", true);
-            model = new Model3D(scene, new Vector3(81.0f, 13.0f, -280.0f), Matrix.Identity, new Vector3(0.05f, 0.05f, 0.05f), "Models/helecopter/Helecopter", false);
+            model = new Model3D(scene, new Vector3(181.0f, 5.0f, -280.0f), Matrix.Identity, new Vector3(0.05f, 0.05f, 0.05f), "Models/helecopter/Helecopter", false);
             //model = new Model3D(scene, new Vector3(50.0f, 5.0f, -150.0f), Matrix.Identity, new Vector3(1.0f, 1.0f, 1.0f), "Models/bea/bea");
             //model.setEffect(xwingEffect);
             model.setEffect(basicEffect);
+            model.DisplayName = "Hubschrauber";
             model.Mode = "fly";
+            model.TerrainHeightCorrectionEnabled = false;
+            model.SetMeshRotation("static_rotor", Vector3.Up, new Vector3(0.0f, 1.78f, 0.083f), 2.0f);
+            model.SetMeshRotation("static_rotor2", Vector3.Right, new Vector3(0.03f, 0.736f, 6.199f), 4.0f);
+            model.SetManualCollisionSpheres("chassis",
+                new BoundingSphere(new Vector3(0.0f, 0.0f, -2.0f), 1.45f),
+                new BoundingSphere(new Vector3(0.0f, 0.0f, -0.5f), 1.55f),
+                new BoundingSphere(new Vector3(0.0f, 0.0f, 1.0f), 1.4f),
+                new BoundingSphere(new Vector3(0.0f, 0.35f, 2.5f), 1.0f),
+                new BoundingSphere(new Vector3(0.0f, 0.65f, 4.1f), 0.8f),
+                new BoundingSphere(new Vector3(0.0f, 0.75f, 5.7f), 0.8f));
+            model.UseManualCollisionSpheres = true;
+            model.setDebugMode(true, false, true, true);
+
+            //model.UseMeshCollisionSpheres = true;
+
 
 
             //modelAnim = new Model3DSkinned(scene, new Vector3(1220.0f, 100.0f, -1500.0f), Matrix.Identity, new Vector3(0.05f, 0.05f, 0.05f), "Models/dude/dude", "Take 001");
@@ -244,16 +263,24 @@ namespace Water3D
             //modelAnim = new Model3DSkinned(scene, new Vector3(0.0f, 0.0f, 0.0f), Matrix.Identity, new Vector3(0.005f, 0.005f, 0.005f), "Models/dude", "Take 001");
             //modelAnim = new Model3DSkinned(scene, new Vector3(50.0f, 10.0f, -150.0f), Matrix.CreateFromYawPitchRoll(0.0f,3.14f, 0.0f), new Vector3(0.1f, 0.1f, 0.1f), "Models/dude2_0/Dude");
             modelAnim = new Model3DSkinned(scene, new Vector3(78.0f, 20.0f, -300.0f), Matrix.Identity, new Vector3(0.1f, 0.1f, 0.1f), "Models/dude2_0/Dude");
-
+            //modelAnim = new Model3DSkinned(scene, new Vector3(78.0f, 20.0f, -300.0f), Matrix.Identity, new Vector3(0.1f, 0.1f, 0.1f), "Models/Alien/Alien");
+            model.AddBlockingCollider(modelAnim);
             //modelAnim = new Model3DSkinned(scene, new Vector3(50.0f, 10.0f, -150.0f), Matrix.CreateRotationY(3.14f), new Vector3(0.1f, 0.1f, 0.1f), "Models/dude2_0/Dude");
             //modelAnim.rotateObject(0.0f, 3.14f, 0.0f);
             //modelAnim = new Model3DSkinned(scene, new Vector3(50.0f, 10.0f, -150.0f), Matrix.Identity, new Vector3(0.1f, 0.1f, 0.1f), "Models/bea/untitled");
             //modelAnim = new Model3DSkinned(scene, new Vector3(50.0f, 10.0f, -150.0f), Matrix.Identity, new Vector3(0.1f, 0.1f, 0.1f), "Models/dude/dude");
             modelAnim.setEffect(skinnedEffect);
+            modelAnim.DisplayName = "Figur";
             modelAnim.Mode = "go";
-            modelAnim.setDebugMode(true);
-            model.setDebugMode(true);
-            model.addColliderObject(modelAnim);
+            modelAnim.setDebugMode(true, false, true, true);
+
+            
+            modelAnim.AddBlockingCollider(model);
+            scene.BlockCameraObjectiveMovement = true;
+            scene.CameraObjectiveMovementBlocked += HandleObjectiveMovementBlocked;
+            projectile.addColliderObject(model);
+            projectile.addColliderObject(modelAnim);
+            scene.CollisionDetected += HandleCollision;
 
             /* wenn man keine grossen Wellen haben moechte, sondern z.B. nur den Wasser Effekt
             plane = new Plane3D(scene, new Vector3(-2048.0f, 0.0f, 2048.0f), Matrix.Identity, new Vector3(1.0f, 1.0f, 1.0f), 8192.0f, 8192.0f);
@@ -271,7 +298,13 @@ namespace Water3D
             */
             camera.Mode = "followFree";
             camera.setObjective(modelAnim);
+            modelAnim.checkCollisions();
+            modelAnim.UpdateCollisionBounds();
+            modelAnim.CapturePreviousPosition();
             
+            camera.followObjective();
+            camera.updateObject();
+
             //camera.setObjective(model);
 
             //modelAnim.turnLeft();
@@ -300,7 +333,6 @@ namespace Water3D
             game.Components.Add(projectileTrailParticles);
             game.Components.Add(explosionSmokeParticles);
             game.Components.Add(explosionParticles);
-            game.Components.Add(projectile);
 
             /*
             scene.addObject(skybox);
@@ -319,10 +351,6 @@ namespace Water3D
             //game.Components.Add(model);
 
             game.Components.Add(fpsCounter);
-
-            
-           
-            
             game.Components.Add(consoleWindow);
             game.Components.Add(statusWindow);
             game.Components.Add(codeWindow);
@@ -360,8 +388,14 @@ namespace Water3D
                 ((Model3DSkinned)camera.getObjective()).startAnimation();
             }*/
 
+            game.Components.Add(contextMenu);
             game.Components.Add(cursor); // cursor als letztes, da er vorne sein muss
         }
+
+        public ContextMenu ContextMenu { get { return contextMenu; } }
+
+        /// <summary>Uses the nearest cursor-ray intersection for aiming; false restores far-plane aiming.</summary>
+        public bool UseCursorIntersectionAiming { get; set; } = true;
 
         public static GraphicsSystem Game
         {
@@ -442,14 +476,14 @@ namespace Water3D
                     "\n\nMatrix ViewFrustum: " + camera.ViewFrustum.Matrix);
 
 				
-                //DrawModelNames();
-                //level.RenderLevel(camera.VEye, camera.MView, camera.MProjection, gameTime, game.GraphicsDevice);
+				//level.RenderLevel(camera.VEye, camera.MView, camera.MProjection, gameTime, game.GraphicsDevice);
 			}
 		}
 
         public void Update(GameTime gameTime)
         {
             updateTime = gameTime;
+            scene.BeginUpdate();
 
             /*
             if (camera.getObjective().GetType() == typeof(Model3DSkinned))
@@ -457,22 +491,16 @@ namespace Water3D
                 ((Model3DSkinned)camera.getObjective()).updateAnimation(gameTime);
             }*/
             
-            if (camera.getObjective().Mode == "fly")
+            if (!contextMenu.IsOpen && camera.getObjective().Mode == "fly")
             { 
                 camera.getObjective().moveObjectQuaternion(moveSpeedX, moveSpeedY, moveSpeedZ);
                 camera.getObjective().rotateObjectQuaternion(turningSpeedX, turningSpeedY, turningSpeedZ);
                 camera.followObjectiveQuaternion(0.01f);
             }
             //camera.getObjective().Update(gameTime);
-            UpdateMouse(gameTime);
-            UpdateInput(gameTime);
-            
-            //collision detection ueberarbeiten
-            if (projectile.collides(landscape))
-            {
-                projectile.Explode = true;
-                //landscape.hole(projectile.getPosition().X, projectile.getPosition().Z);
-            }
+            if (!UpdateMouse(gameTime))
+                UpdateInput(gameTime);
+
             /*
             if (CheckCollisions(projectile, model))
             {
@@ -501,7 +529,33 @@ namespace Water3D
             */
            
         }
-        
+
+
+        private void HandleObjectiveMovementBlocked(Object3D objective)
+        {
+            if (objective.Mode == "fly")
+            {
+                moveSpeedX = 0.0f;
+                moveSpeedY = 0.0f;
+                moveSpeedZ = 0.0f;
+            }
+        }
+
+        private void HandleCollision(CollisionPair collision)
+        {
+            if ((ReferenceEquals(collision.First, projectile) && ReferenceEquals(collision.Second, model)) ||
+                (ReferenceEquals(collision.Second, projectile) && ReferenceEquals(collision.First, model)))
+                model.FadeOut(3.0f);
+
+            if ((ReferenceEquals(collision.First, model) &&
+                 ReferenceEquals(collision.Second, modelAnim)) ||
+                (ReferenceEquals(collision.First, modelAnim) &&
+                 ReferenceEquals(collision.Second, model)))
+            {
+                //collision.First.
+                //System.Diagnostics.Debug.WriteLine("Hubschrauber und Figur kollidieren");
+            }
+        }
 
         /*
         public bool CheckCollisions(Object3D obj1, Object3D obj2)
@@ -524,12 +578,30 @@ namespace Water3D
             return false;
         }
         */
-        void shootProjectile()
+        void shootProjectile(Microsoft.Xna.Framework.Point screenPosition)
         {
             if (!projectile.Flying)
             {
-                shootingRay = cursor.CalculateShootingRay(camera.getObjective(), camera.MProjection, camera.MView);
+                Vector2 screenPoint = new Vector2(screenPosition.X, screenPosition.Y);
+                Object3D shooter = camera.getObjective();
+                if (UseCursorIntersectionAiming)
+                {
+                    Ray cursorRay = cursor.CalculateCursorRay(camera.MProjection, camera.MView, screenPoint);
+                    Vector3 farPoint = game.GraphicsDevice.Viewport.Unproject(new Vector3(screenPoint, 1.0f), camera.MProjection, camera.MView, Matrix.Identity);
+                    float maxDistance = Vector3.Distance(cursorRay.Position, farPoint);
+                    Vector3 target = scene.FindProjectileAimPoint(cursorRay, maxDistance, Projectile.MaximumTravelDistance, shooter, projectile);
+                    Vector3 start = shooter.getPosition() + Vector3.Up * 2.0f;
+                    Vector3 direction = target - start;
+                    if (direction.LengthSquared() <= float.Epsilon)
+                        direction = cursorRay.Direction;
+                    else
+                        direction.Normalize();
+                    shootingRay = new Ray(start, direction);
+                }
+                else
+                    shootingRay = cursor.CalculateShootingRay(shooter, camera.MProjection, camera.MView, screenPoint);
                 projectile.reset();
+                projectile.IgnoreCollisionWith(shooter);
                 Vector3 dir = shootingRay.Direction;
                 projectile.Dir = dir;
                 projectile.Pos = shootingRay.Position;
@@ -806,19 +878,26 @@ namespace Water3D
             }
         }
 
-        public void UpdateMouse(GameTime gameTime)
+        public bool UpdateMouse(GameTime gameTime)
         {
             float gameSpeed = 1.0f;
             float turningSpeed = (float)gameTime.ElapsedGameTime.TotalMilliseconds / 1000.0f;
             turningSpeed *= 1.6f * gameSpeed;
+            MouseState state = Mouse.GetState();
+            bool menuHandled = contextMenu.HandleInput(state, Keyboard.GetState(), game.IsActive);
+            if (menuHandled || contextMenu.IsOpen)
+            {
+                mouseSaveX = state.X;
+                mouseSaveY = state.Y;
+                wheelValueSave = state.ScrollWheelValue;
+                turningSpeedX = turningSpeedY = turningSpeedZ = 0.0f;
+                return true;
+            }
             //Get Mouse State.
             if (game.IsActive)
             {
-                MouseState state = Mouse.GetState();
                 ButtonState button = state.LeftButton;
-                ButtonState button2 = state.RightButton;
                 int wheelValue = state.ScrollWheelValue;
-                bool mouseRightPressed = false;
                 if (button == ButtonState.Pressed)
                 {
                     if (camera.Mode == "follow")
@@ -911,14 +990,6 @@ namespace Water3D
                     turningSpeedY = 0.0f;
                     turningSpeedZ = 0.0f;
                 }
-                if (button2 == ButtonState.Pressed)
-                {
-                    if (!mouseRightPressed)
-                    {
-                        shootProjectile();
-                        mouseRightPressed = true;
-                    }
-                }
                 if (camera.Mode == "followFree")
                 {
                     if (wheelValue - wheelValueSave < 0)
@@ -950,9 +1021,8 @@ namespace Water3D
                     }
                 }
                 wheelValueSave = wheelValue;
-                mouseRightPressed = false;
             }
-           
+            return false;
         }
         void textInput_OnKeyPress(object sender, TextInputEventArgs e)
         {
@@ -1244,61 +1314,56 @@ namespace Water3D
             }
         }
 
-        private void DrawModelNames()
+        public void DrawModelNames()
         {
-            // begin on the spritebatch, because we're going to be drawing some text.
+            if (!game.IsActive || contextMenu.IsOpen)
+                return;
+
+            Viewport viewport = game.GraphicsDevice.Viewport;
+            Vector2 pointer = cursor.Position;
+            if (!viewport.Bounds.Contains((int)pointer.X, (int)pointer.Y))
+                return;
+
+            Ray ray = cursor.CalculateCursorRay(camera.MProjection, camera.MView);
+            Object3D selected = FindObjectUnderCursor(ray, scene.getObjects(), viewport, camera.MProjection, camera.MView);
+            if (selected == null)
+                return;
+
+            Vector2 size = spriteFont.MeasureString(selected.DisplayName);
+            Vector2 position = new Vector2(
+                MathHelper.Clamp(pointer.X + 16, viewport.X, Math.Max(viewport.X, viewport.X + viewport.Width - size.X - 1)),
+                MathHelper.Clamp(pointer.Y + 16, viewport.Y, Math.Max(viewport.Y, viewport.Y + viewport.Height - size.Y - 1)));
             spriteBatch.Begin();
-            // If the cursor is over a model, we'll draw its name. To figure out if
-            // the cursor is over a model, we'll use cursor.CalculateCursorRay. That
-            // function gives us a world space ray that starts at the "eye" of the
-            // camera, and shoots out in the direction pointed to by the cursor.
-            Ray cursorRay = cursor.CalculateCursorRay(camera.MProjection, camera.MView);
-            // go through all of the models...
-            //for (int i = 0; i < models.Length; i++)
-            //{
-            // check to see if the cursorRay intersects the model....
-            if (RayIntersectsModel(cursorRay, camera.getObjective().Model, camera.getObjective().getWorldMatrix(),
-                camera.getObjective().BoneTransforms))
-            {
-
-                // now we know that we want to draw the model's name. We want to
-                // draw the name a little bit above the model: but where's that?
-                // SpriteBatch.DrawString takes screen space coordinates, but the 
-                // model's position is stored in world space. 
-
-                // we'll use Viewport.Project, which will project a world space
-                // point into screen space. We'll project the vector (0,0,0) using
-                // the model's world matrix, and the view and projection matrices.
-                // that will tell us where the model's origin is on the screen.
-                Vector3 screenSpace = game.GraphicsDevice.Viewport.Project(Vector3.Zero, camera.MProjection, camera.MView, modelAnim.getWorldMatrix());
-
-                // we want to draw the text a little bit above that, so we'll use
-                // the screen space position - 60 to move up a little bit. A better
-                // approach would be to calculate where the top of the model is, and
-                // draw there. It's not that much harder to do, but to keep the
-                // sample easy, we'll take the easy way out.
-                Vector2 textPosition = new Vector2(screenSpace.X, screenSpace.Y - 60);
-
-                // we want to draw the text centered around textPosition, so we'll
-                // calculate the center of the string, and use that as the origin
-                // argument to spriteBatch.DrawString. DrawString automatically
-                // centers text around the vector specified by the origin argument.
-                Vector2 stringCenter = spriteFont.MeasureString(modelAnim.ModelName) / 2;
-
-                // to make the text readable, we'll draw the same thing twice, once
-                // white and once black, with a little offset to get a drop shadow
-                // effect.
-
-                // first we'll draw the shadow...
-                Vector2 shadowOffset = new Vector2(1, 1);
-                spriteBatch.DrawString(spriteFont, modelAnim.ModelName, textPosition + shadowOffset, Microsoft.Xna.Framework.Color.Black, 0.0f, stringCenter, 1.0f, SpriteEffects.None, 0.0f);
-
-                // ...and then the real text on top.
-                spriteBatch.DrawString(spriteFont, modelAnim.ModelName, textPosition, Microsoft.Xna.Framework.Color.White, 0.0f, stringCenter, 1.0f, SpriteEffects.None, 0.0f);
-                //}
-            }
-
+            spriteBatch.DrawString(spriteFont, selected.DisplayName, position + Vector2.One, Microsoft.Xna.Framework.Color.Black);
+            spriteBatch.DrawString(spriteFont, selected.DisplayName, position, Microsoft.Xna.Framework.Color.White);
             spriteBatch.End();
+        }
+
+        internal static Object3D FindObjectUnderCursor(Ray ray, IEnumerable<Object3D> objects, Viewport viewport, Matrix projection, Matrix view)
+        {
+            Object3D selected = null;
+            float closest = float.PositiveInfinity;
+            foreach (Object3D obj in objects)
+            {
+                if (string.IsNullOrWhiteSpace(obj.DisplayName) || !obj.HasCollisionBounds)
+                    continue;
+
+                obj.UpdateCollisionBounds();
+                int count = obj.GetCollisionSphereCount(true);
+                for (int i = 0; i < count; i++)
+                {
+                    float? distance = obj.GetCollisionSphere(i, true).Intersects(ray);
+                    if (!distance.HasValue || distance.Value >= closest)
+                        continue;
+                    Vector3 hit = ray.Position + ray.Direction * distance.Value;
+                    float depth = viewport.Project(hit, projection, view, Matrix.Identity).Z;
+                    if (depth < viewport.MinDepth || depth > viewport.MaxDepth)
+                        continue;
+                    closest = distance.Value;
+                    selected = obj;
+                }
+            }
+            return selected;
         }
         /// <summary>
         /// This helper function checks to see if a ray will intersect with a model.

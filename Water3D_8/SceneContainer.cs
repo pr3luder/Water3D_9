@@ -20,6 +20,7 @@ using System.Collections.Generic;
 using Microsoft.Xna.Framework.Graphics;
 using Microsoft.Xna.Framework;
 using System.Collections;
+using XNAQ3Lib.Q3BSP;
 
 #endregion
 
@@ -96,6 +97,55 @@ namespace Water3D
             }
         }
 
+        internal Vector3 FindProjectileAimPoint(Ray ray, float maxDistance, float fallbackDistance, Object3D shooter, Projectile projectile)
+        {
+            float closest = maxDistance;
+            bool found = false;
+            foreach (Object3D obj in objectsList)
+            {
+                if (ReferenceEquals(obj, shooter) || ReferenceEquals(obj, projectile) ||
+                    obj is LandscapeGeomipmap || obj is Level3D || !obj.HasCollisionBounds ||
+                    (!projectile.IsRegisteredAsColliderWith(obj) && !obj.IsRegisteredAsColliderWith(projectile)) ||
+                    !obj.CanCollideWith(projectile))
+                    continue;
+
+                obj.UpdateCollisionBounds();
+                int count = obj.GetCollisionSphereCount(false);
+                for (int i = 0; i < count; i++)
+                {
+                    float? distance = obj.GetCollisionSphere(i, false).Intersects(ray);
+                    if (distance.HasValue && distance.Value <= closest)
+                    {
+                        closest = distance.Value;
+                        found = true;
+                    }
+                }
+            }
+
+            Vector3 end = ray.Position + ray.Direction * closest;
+            if (landscape != null && landscape.TryTraceSphere(ray.Position, end, 0.0f, out _, out float terrainTime))
+            {
+                closest *= terrainTime;
+                found = true;
+                end = ray.Position + ray.Direction * closest;
+            }
+
+            foreach (Object3D obj in objectsList)
+            {
+                if (!(obj is Level3D level) || !level.IsLoaded)
+                    continue;
+                Q3BSPCollisionData collision = level.Level.TraceRay(ray.Position, end);
+                if (!collision.startOutside || collision.ratio < 1.0f)
+                {
+                    closest *= collision.startOutside ? collision.ratio : 0.0f;
+                    found = true;
+                    end = ray.Position + ray.Direction * closest;
+                }
+            }
+
+            return ray.Position + ray.Direction * (found ? closest : Math.Min(fallbackDistance, maxDistance));
+        }
+
         public void renderReflections(GameTime gameTime)
         {
             //reflections
@@ -120,13 +170,38 @@ namespace Water3D
         {
             foreach (Object3D o in objectsList)
             {
-                o.Draw(gameTime);
+                if (!(o is Model3D model) || model.Opacity >= 1.0f)
+                    o.Draw(gameTime);
+            }
+
+            foreach (Object3D o in objectsList)
+            {
+                if (o is Model3D model && model.Opacity < 1.0f)
+                    model.Draw(gameTime);
+            }
+
+            foreach (Object3D o in objectsList)
+            {
+                o.DrawDebug();
             }
         }
 
         public IReadOnlyList<CollisionPair> CurrentCollisions
         {
             get { return currentCollisionsView; }
+        }
+
+        public event Action<CollisionPair> CollisionDetected;
+
+        /// <summary>Enables blocking response for the camera objective's explicitly registered obstacles.</summary>
+        public bool BlockCameraObjectiveMovement { get; set; }
+
+        public event Action<Object3D> CameraObjectiveMovementBlocked;
+
+        internal void BeginUpdate()
+        {
+            foreach (Object3D obj in objectsList)
+                obj.CapturePreviousPosition();
         }
 
         public override void Update(GameTime gameTime)
@@ -139,25 +214,112 @@ namespace Water3D
             foreach (Object3D o in objectsList)
                 o.UpdateCollisionBounds();
 
+            Object3D objective = camera.getObjective();
+            Vector3 attemptedPosition = objective != null ? objective.getPosition() : Vector3.Zero;
+            Object3D blockingHit = null;
+            if (BlockCameraObjectiveMovement && objective != null && objectsList.Contains(objective) &&
+                objective.HasCollisionBounds && objective.PreviousPosition != attemptedPosition)
+            {
+                float firstTime = 1.0f;
+                foreach (Object3D other in objectsList)
+                {
+                    if (ReferenceEquals(objective, other) || !objective.IsBlockingCollider(other) ||
+                        !other.HasCollisionBounds || !objective.CanCollideWith(other) || !other.CanCollideWith(objective))
+                        continue;
+                    if (objective.TryGetBlockingCollisionTime(other, out float time) &&
+                        (blockingHit == null || time < firstTime))
+                    {
+                        firstTime = time;
+                        blockingHit = other;
+                    }
+                }
+                if (blockingHit != null)
+                {
+                    Vector3 movement = attemptedPosition - objective.PreviousPosition;
+                    float safeTime = Math.Max(0.0f, firstTime - 0.001f / movement.Length());
+                    objective.setPosition(objective.PreviousPosition + movement * safeTime);
+                    objective.UpdateCollisionBounds();
+                    CameraObjectiveMovementBlocked?.Invoke(objective);
+                }
+            }
+
             currentCollisions.Clear();
+            foreach (Object3D obj in objectsList)
+            {
+                if (obj is Projectile projectile)
+                {
+                    Object3D hit = projectile.ResolveFlight(gameTime, objectsList);
+                    if (hit != null)
+                        currentCollisions.Add(new CollisionPair(projectile, hit));
+                }
+            }
+
             for (int i = 0; i < objectsList.Count; i++)
             {
                 Object3D first = objectsList[i];
-                if (!first.HasCollisionBounds)
+                if (first is Projectile || !first.HasCollisionBounds)
                     continue;
 
                 for (int j = i + 1; j < objectsList.Count; j++)
                 {
                     Object3D second = objectsList[j];
-                    if (!second.HasCollisionBounds ||
-                        (!first.IsRegisteredAsColliderWith(second) && !second.IsRegisteredAsColliderWith(first)))
+                    if (second is Projectile || !second.HasCollisionBounds ||
+                        (!first.IsRegisteredAsColliderWith(second) && !second.IsRegisteredAsColliderWith(first)) ||
+                        !first.CanCollideWith(second) || !second.CanCollideWith(first))
                     {
                         continue;
                     }
 
-                    if (first.BoundingSphere.Intersects(second.BoundingSphere))
+                    if (first.IntersectsCollisionBounds(second) ||
+                        (blockingHit != null &&
+                         ((ReferenceEquals(first, objective) && ReferenceEquals(second, blockingHit)) ||
+                          (ReferenceEquals(second, objective) && ReferenceEquals(first, blockingHit)))))
                         currentCollisions.Add(new CollisionPair(first, second));
                 }
+            }
+
+            for (int i = 0; i < objectsList.Count; i++)
+            {
+                Object3D movingObject = objectsList[i];
+                if (movingObject is Projectile || !movingObject.HasCollisionBounds || movingObject.PreviousPosition == movingObject.getPosition())
+                    continue;
+
+                for (int j = 0; j < objectsList.Count; j++)
+                {
+                    if (!(objectsList[j] is Level3D level) || !level.IsLoaded || ReferenceEquals(movingObject, level))
+                        continue;
+
+                    Vector3 sphereOffset = movingObject.BoundingSphere.Center - movingObject.getPosition();
+                    Q3BSPCollisionData collision = level.Level.TraceSphere(
+                        movingObject.PreviousPosition + sphereOffset,
+                        movingObject.getPosition() + sphereOffset,
+                        movingObject.BoundingSphere.Radius);
+                    if (collision.startOutside && collision.ratio >= 1.0f)
+                        continue;
+
+                    Vector3 collisionPosition = collision.startOutside
+                        ? collision.collisionPoint - sphereOffset
+                        : movingObject.PreviousPosition;
+                    movingObject.setPosition(collisionPosition);
+                    movingObject.UpdateCollisionBounds();
+                    currentCollisions.Add(new CollisionPair(movingObject, level));
+                }
+            }
+
+            if (objective != null && objectsList.Contains(objective))
+            {
+                Vector3 correction = objective.getPosition() - attemptedPosition;
+                if (correction != Vector3.Zero)
+                    camera.CorrectObjectivePosition(correction);
+            }
+
+            foreach (Object3D obj in objectsList)
+                obj.CompleteCollisionUpdate(gameTime);
+
+            if (CollisionDetected != null)
+            {
+                foreach (CollisionPair collision in currentCollisions)
+                    CollisionDetected(collision);
             }
         }
 

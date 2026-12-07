@@ -101,5 +101,10 @@ namespace Water3D
                 return level;
             }
         }
+
+        public bool IsLoaded
+        {
+            get { return levelLoaded; }
+        }
     }
 }
